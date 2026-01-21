@@ -43,6 +43,7 @@ from api.schema import (
     UserMessage,
 )
 from api.setting import (
+    AWS_ENDPOINT_URL_BEDROCK,
     AWS_REGION,
     DEBUG,
     DEFAULT_MODEL,
@@ -64,11 +65,13 @@ config = Config(
         )
 
 bedrock_runtime = boto3.client(
+    endpoint_url=AWS_ENDPOINT_URL_BEDROCK,
     service_name="bedrock-runtime",
     region_name=AWS_REGION,
     config=config,
 )
 bedrock_client = boto3.client(
+    endpoint_url=AWS_ENDPOINT_URL_BEDROCK,
     service_name="bedrock",
     region_name=AWS_REGION,
     config=config,

@@ -11,6 +11,7 @@ import numpy as np
 import requests
 import tiktoken
 from botocore.config import Config
+from botocore.exceptions import ClientError
 from fastapi import HTTPException
 from starlette.concurrency import run_in_threadpool
 
@@ -363,6 +364,18 @@ class BedrockModel(BaseChatModel):
         except bedrock_runtime.exceptions.ThrottlingException as e:
             logger.warning("Bedrock throttling for model %s: %s", chat_request.model, str(e))
             raise HTTPException(status_code=429, detail=str(e))
+        except ClientError as e:
+            content = e.response.get("Error", {}).get("Message", "")
+            response_code = e.response.get("ResponseMetadata", {}).get("HTTPStatusCode", 500)
+            response_headers = e.response.get("ResponseMetadata", {}).get("HTTPHeaders", {})
+            logger.error("Bedrock invocation failed for model %s as client error: %s", chat_request.model, str(e))
+
+            # ClientError pass wrong content, and need to adjust content length
+            for key in response_headers:
+                if key.lower() == "content-length":
+                    response_headers[key] = str(len(content))
+                    break
+            raise HTTPException(status_code=response_code, detail=content, headers=response_headers)
         except Exception as e:
             logger.error("Bedrock invocation failed for model %s: %s", chat_request.model, str(e))
             raise HTTPException(status_code=500, detail=str(e))
@@ -440,6 +453,9 @@ class BedrockModel(BaseChatModel):
             # return an [DONE] message at the end.
             yield self.stream_response_to_bytes()
             self.think_emitted = False  # Cleanup
+        except HTTPException as e:
+            logger.error("Client error for model %s: %s", chat_request.model, str(e))
+            raise e
         except Exception as e:
             logger.error("Stream error for model %s: %s", chat_request.model, str(e))
             error_event = Error(error=ErrorMessage(message=str(e)))

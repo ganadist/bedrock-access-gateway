@@ -1,7 +1,7 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Body, Depends
-from fastapi.responses import StreamingResponse
+from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi.responses import StreamingResponse, PlainTextResponse
 
 from api.auth import api_key_auth
 from api.models.bedrock import BedrockModel
@@ -41,5 +41,16 @@ async def chat_completions(
     model = BedrockModel()
     model.validate(chat_request)
     if chat_request.stream:
-        return StreamingResponse(content=model.chat_stream(chat_request), media_type="text/event-stream")
+        try:
+            content = model.chat_stream(chat_request)
+            first_response = await anext(content)
+            async def wrap_content(content):
+                yield first_response
+                async for response in content:
+                    yield response
+
+            content = wrap_content(content)
+            return StreamingResponse(content=content, media_type="text/event-stream")
+        except HTTPException as e:
+            return PlainTextResponse(e.detail, status_code=e.status_code, headers=e.headers)
     return await model.chat(chat_request)

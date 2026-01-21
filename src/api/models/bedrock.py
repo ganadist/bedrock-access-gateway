@@ -198,6 +198,10 @@ def list_bedrock_models() -> dict:
         # In case stack not updated.
         model_list[DEFAULT_MODEL] = {"modalities": ["TEXT", "IMAGE"]}
 
+    for model_id in model_list.copy():
+        if not model_id.startswith("us.anthropic."):
+            del model_list[model_id]
+
     return model_list
 
 
